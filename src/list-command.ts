@@ -8,5 +8,6 @@ export async function performListCommand(options: ListCommandOptions): Promise<v
   const githubClient = new GithubClient(token);
   const query = buildPullRequestSearchQuery(options);
 
-  githubClient.searchPullRequests(query, options.limit).then((data) => printListData(data));
+  const data = await githubClient.searchPullRequests(query, options.limit);
+  printListData(data);
 }

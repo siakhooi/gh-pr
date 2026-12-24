@@ -15,37 +15,36 @@ export async function performAutoMergeCommand(options: AutoMergeCommandOptions):
   const query = buildPullRequestSearchQuery(options, true);
   const updateContext = new UpdateContext(options.maxUpdatePerRepo, options.maxUpdate);
 
-  githubClient.searchPullRequests(query, options.limit).then(async (data) => {
-    console.log(`${data.length} records retrieved.`);
-    for (const pr of data) {
-      console.log(`PR: ${pr.repository}/${pr.number}`);
-      if (updateContext.hasExceedRepoMaxUpdateLimit(pr.repo_url)) continue;
+  const data = await githubClient.searchPullRequests(query, options.limit);
+  console.log(`${data.length} records retrieved.`);
+  for (const pr of data) {
+    console.log(`PR: ${pr.repository}/${pr.number}`);
+    if (updateContext.hasExceedRepoMaxUpdateLimit(pr.repo_url)) continue;
 
-      const pull = await githubClient.getPulls(pr.owner, pr.repo, pr.number);
-      const commit = pull.commit;
-      // check if mergeable
-      if (pullNotMergeable(pull)) continue;
+    const pull = await githubClient.getPulls(pr.owner, pr.repo, pr.number);
+    const commit = pull.commit;
+    // check if mergeable
+    if (pullNotMergeable(pull)) continue;
 
-      // check if reviewed and approved by current user
-      const reviews = await githubClient.getPullsReviews(pr.owner, pr.repo, pr.number);
-      const myUser = await githubClient.getUsersAuthenticated();
-      if (doesNotHaveMyApprovedReviewOnCurrentCommit(reviews, myUser.login, commit)) continue;
+    // check if reviewed and approved by current user
+    const reviews = await githubClient.getPullsReviews(pr.owner, pr.repo, pr.number);
+    const myUser = await githubClient.getUsersAuthenticated();
+    if (doesNotHaveMyApprovedReviewOnCurrentCommit(reviews, myUser.login, commit)) continue;
 
-      // check if pipeline run success
-      const checks = await githubClient.getChecksListForRef(pr.owner, pr.repo, commit);
-      if (noChecksHaveBeenDone(checks.total_count, options.allowNoChecks)) continue;
+    // check if pipeline run success
+    const checks = await githubClient.getChecksListForRef(pr.owner, pr.repo, commit);
+    if (noChecksHaveBeenDone(checks.total_count, options.allowNoChecks)) continue;
 
-      if (notAllChecksSuccess(checks.check_runs)) continue;
+    if (notAllChecksSuccess(checks.check_runs)) continue;
 
-      // submit review
-      if (options.dryRun) {
-        console.log('Dry Run: Would auto merge');
-      } else {
-        await githubClient.mergePullRequest(pr.owner, pr.repo, pr.number, commit);
-        console.log('Auto Merged');
-      }
-      updateContext.updateRepo(pr.repo_url);
-      if (updateContext.hasExceedMaxUpdateLimit()) break;
+    // submit review
+    if (options.dryRun) {
+      console.log('Dry Run: Would auto merge');
+    } else {
+      await githubClient.mergePullRequest(pr.owner, pr.repo, pr.number, commit);
+      console.log('Auto Merged');
     }
-  });
+    updateContext.updateRepo(pr.repo_url);
+    if (updateContext.hasExceedMaxUpdateLimit()) break;
+  }
 }
